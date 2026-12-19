@@ -1,0 +1,29 @@
+name: Sheng Control
+on:
+  push:
+    branches: ['test/sheng-control-20261220']
+    paths: ['.ci/control/**', '.github/workflows/control.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-control-20261220'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .ci/control
+      - name: Compile and check Chinese control center
+        working-directory: .ci/control
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sheng-Control-arm64
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/ShengControl/ShengControl.zip
+            ${{ runner.temp }}/ShengControl/ShengControl.sha256
