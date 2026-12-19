@@ -98,6 +98,15 @@ PY
 nm_head="$(git -C NativeMetal rev-parse HEAD)"
 git -C UniXNU/drivers/NativeMetal fetch --no-tags --update-shallow "$root/NativeMetal" HEAD
 git -C UniXNU/drivers/NativeMetal checkout --detach "$nm_head"
+# feeds.update_submodules uses the parent index as the target for a clean
+# submodule. Stage only the test gitlink in this disposable runner checkout.
+git -C UniXNU/drivers/NativeMetal branch -f graphics-ci-pin "$nm_head"
+git -C UniXNU add -- drivers/NativeMetal
+test "$(git -C UniXNU rev-parse ':drivers/NativeMetal')" = "$nm_head"
+test "$(git -C UniXNU diff --cached --name-only)" = drivers/NativeMetal
+git -C UniXNU submodule update --init --recursive -- drivers/NativeMetal
+test "$(git -C UniXNU/drivers/NativeMetal rev-parse HEAD)" = "$nm_head"
+test "$(git -C UniXNU rev-parse HEAD)" = 185d7baba4d5402c680982607f5dc7d68f119336
 test "$(git -C UniXNU/drivers/NativeMetal rev-parse 'HEAD^{tree}')" = 0155120ee2956ff04fbb1ec5d6bfc273bd611b49
 git -C device log -1 --format='sheng %H %T'
 git -C NativeMetal log -1 --format='NativeMetal %H %T'

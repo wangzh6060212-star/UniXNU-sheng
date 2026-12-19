@@ -40,9 +40,16 @@ record = manifest['outputs']['boot.img']
 check(sha256(boot) == record['sha256'] and boot.stat().st_size == record['bytes'], 'Boot mismatch')
 check(sha256(root / 'runtime/data.dbr') == manifest['runtime']['inputs']['data_ramdisk'], 'Seed mismatch')
 check(rev('device/drivers/QcomDwc3') == '094920db1ce8348b079add904d037b815867c1b3', 'Wrong USB source')
+metal = rev('NativeMetal')
+in_tree = rev('UniXNU/drivers/NativeMetal')
+staged = rev('UniXNU', ':drivers/NativeMetal')
+print('NativeMetal external, submodule, gitlink, manifest', metal, in_tree, staged,
+      manifest['revisions'].get('driver:NativeMetal'))
 check(rev('NativeMetal', 'HEAD^{tree}') == '0155120ee2956ff04fbb1ec5d6bfc273bd611b49'
-      and rev('NativeMetal') == rev('UniXNU/drivers/NativeMetal'), 'Wrong NativeMetal source')
+      and metal == in_tree == staged == '8ca211be6e972344edf0d29fb9a24a6ca7d67985',
+      'Wrong NativeMetal source')
 check(rev('device', 'HEAD~1^{tree}') == '536ca8c97e5d54e32cd8cc628912e92cb6e76493', 'Wrong board source')
+check(rev('device', 'HEAD^{tree}') == '667f18ffe9d46be2b15a764c770a168d1aff2cde', 'Wrong board tree')
 paths = ['device', 'NativeMetal', 'device/drivers/QcomDwc3', 'UniXNU', 'uefi-sheng']
 source = {p: {'commit': rev(p), 'tree': rev(p, 'HEAD^{tree}')} for p in paths}
 out = {'sources': source, 'boot_8gb': record, 'settings': sorted(required)}
