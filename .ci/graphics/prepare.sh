@@ -93,6 +93,15 @@ PY
   git add -- board.toml drivers/QcomDwc3 package/GpuPowerProbe.cpp package/ShengExternalDisplay.cpp package/BootLog.c scripts/check-gpu-power-host.py
   git commit -m 'Use GMU ACD startup state, enable DP and place diagnostic formats in DATA_CONST'
   test "$(git rev-parse 'HEAD^{tree}')" = 667f18ffe9d46be2b15a764c770a168d1aff2cde
+  # Apply only the clean shutdown fix from UniXNU/UniXNU-sheng#200,
+  # d2821d45d833ee26ba0052e389e9556b7b2c6664, over the verified graphics build.
+  test "$(git rev-parse HEAD)" = 13060c008d289aa2bd7e64ecb0ec825677bd45de
+  test "$(git rev-parse HEAD:package/BootReset.c)" = b801702b06c12e44aa975e43c0bfe10f72ae865a
+  git apply --check --index "$scripts/clean-shutdown.patch"
+  git apply --index "$scripts/clean-shutdown.patch"
+  test "$(git diff --cached --name-only)" = package/BootReset.c
+  test "$(git rev-parse :package/BootReset.c)" = 106f204af09574042f11f481256a29254489a3f3
+  git commit -m 'Test sheng #200 on clean shutdown and restart'
 )
 # Use the same source through both the in-tree path and the plugin builder.
 nm_head="$(git -C NativeMetal rev-parse HEAD)"

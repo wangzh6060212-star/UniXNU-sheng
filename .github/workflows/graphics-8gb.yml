@@ -1,8 +1,8 @@
-name: sheng 8GB graphics test
+name: sheng 8GB graphics and clean shutdown test
 # Isolated test build. Keep the main branch and the normal package job unchanged.
 on:
   push:
-    branches: ['test/sheng-8gb-graphics-20261220']
+    branches: ['test/sheng-8gb-bootfix-20261220']
     paths: ['.ci/graphics/**']
   workflow_dispatch:
 
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-graphics-20261220'
+    if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-bootfix-20261220'
     runs-on: macos-26
     timeout-minutes: 360
     env:
