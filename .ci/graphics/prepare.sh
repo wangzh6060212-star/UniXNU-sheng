@@ -110,3 +110,35 @@ test "$(git -C UniXNU rev-parse HEAD)" = 185d7baba4d5402c680982607f5dc7d68f11933
 test "$(git -C UniXNU/drivers/NativeMetal rev-parse 'HEAD^{tree}')" = 0155120ee2956ff04fbb1ec5d6bfc273bd611b49
 git -C device log -1 --format='sheng %H %T'
 git -C NativeMetal log -1 --format='NativeMetal %H %T'
+
+# Warm the ignored Iris source cache before the long kernel build. Keep the
+# official fetcher and digest checks. Both hosts supply the same Linux commit.
+(
+  cd device/drivers/QcomIris
+  test "$(git rev-parse HEAD)" = 0fe88e30dcf171ba12861ab60216fb4f120dcad5
+  for delay in 2 5 10; do
+    if python3 tools/fetch-sources.py; then break; fi
+    sleep "$delay"
+  done
+  if ! python3 tools/fetch-sources.py --offline; then
+    python3 - <<'PY'
+from pathlib import Path
+import hashlib, json, subprocess
+linux = json.loads(Path("tools/source-lock.json").read_text())["linux"]
+commit = "d50d994bffa3c7c6db2d8bc4c5f0c55e3f46b0cd"
+assert linux["commit"] == commit and len(linux["files"]) == 4
+for name, digest in linux["files"].items():
+    assert name.startswith("drivers/media/platform/qcom/iris/") and ".." not in Path(name).parts
+    target = Path("deps/linux") / name
+    if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == digest:
+        continue
+    url = f"https://raw.githubusercontent.com/gregkh/linux/{commit}/{name}"
+    data = subprocess.check_output(["curl", "-fsS", "--retry", "4", "--max-time", "45", url])
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise SystemExit(f"Unexpected source digest for {name}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+PY
+  fi
+  python3 tools/fetch-sources.py --offline
+)
