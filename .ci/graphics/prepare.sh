@@ -49,14 +49,18 @@ probe.write_text(code.replace(needle, guard))
 regression = test.read_text()
 assert regression.count(needle) == 1
 test.write_text(regression.replace(needle, guard))
-# In the pinned framebuffer, native_legacy_blank_state already accepts
-# updated == disabled == 0x80000000 and background == 0xff000000.
+# Keep #222's background-only branch explicit on the pinned framebuffer.
 external = pathlib.Path("package/ShengExternalDisplay.cpp")
-old_branch = ("(native_legacy_blank_state(bm0, bm1, bm2) ||\n"
-              "                     native_legacy_background_only_state(bm0, bm1, bm2))")
 src = external.read_text()
-assert src.count(old_branch) == 1
-external.write_text(src.replace(old_branch, "native_legacy_blank_state(bm0, bm1, bm2)"))
+anchor = '#include <string.h>\n'
+assert src.count(anchor) == 1 and src.count("native_legacy_background_only_state(") == 1
+helper = """
+static inline bool native_legacy_background_only_state(uint32_t updated,
+    uint32_t disabled, uint32_t background) {
+    return updated == 0x80000000U && disabled == updated && background == 0xff000000U;
+}
+"""
+external.write_text(src.replace(anchor, anchor + helper))
 p = pathlib.Path("board.toml")
 s = p.read_text()
 def cmd(text):
