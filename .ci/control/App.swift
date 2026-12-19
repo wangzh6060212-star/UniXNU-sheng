@@ -180,6 +180,7 @@ private final class CenterModel: ObservableObject {
             "键盘背光 \(modeText(.keyboardBacklight, d.keyboardBacklight))  性能 \(modeText(.powerMode, d.powerMode))",
             "CPU \(value(d.cpuBusy, "%"))  \(degrees(d.cpuCelsius))  频率 \(d.cpuMHz.isEmpty ? missing : d.cpuMHz.map { String($0) }.joined(separator: "/") + " MHz")",
             "GPU \(value(d.gpuBusy, "%"))  \(degrees(d.gpuCelsius))  档位 \(value(d.gpuLevel))  档位频率 \(value(d.gpuMHz, " MHz"))",
+            "USB-C 视频输出  \(d.dpSummary ?? missing)",
             "睡眠 \(value(d.sleeps))  唤醒 \(value(d.wakes))  睡眠请求 \(value(d.sleepRequests))  睡眠阶段 \(value(d.sleepStage))",
             "按键唤醒 \(value(d.powerWakes))  开盖唤醒 \(value(d.lidWakes))  按键上报 \(value(d.buttonReports))  中断 \(value(d.buttonIRQs))  按键阶段 \(value(d.buttonStage))",
             "屏幕休眠 \(value(d.screenSleeps))  亮屏 \(value(d.screenWakes))  面板关闭 \(yesNo(d.panelOff))  触控错误码 \(value(d.touchError))",
@@ -459,6 +460,8 @@ private struct SettingControl: View {
 
 private struct DisplayCard: View {
     let updated: Date?
+    let dpSummary: String?
+    let dpAdvice: String?
     private struct ScreenInfo: Identifiable {
         let id: Int
         let external: Bool?
@@ -503,7 +506,15 @@ private struct DisplayCard: View {
             Text("镜像时可能只显示一个逻辑桌面。刷新率来自系统显示模式。")
                 .font(.system(size: 13)).foregroundStyle(.secondary)
             Divider()
-            Note("用支持视频输出的 USB-C 线或 USB-C 转 DP / HDMI 转接器连接，先试 1080p、60 Hz。在「系统设置 → 显示器 → 用作」选择扩展或镜像。")
+            if let status = dpSummary {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("USB-C 视频输出").foregroundStyle(.secondary)
+                    Spacer()
+                    Text(status).fontWeight(.medium).monospacedDigit()
+                }.font(.system(size: 14))
+            }
+            if let hint = dpAdvice { Note(hint) }
+            Note("用支持视频的 USB-C 线或 USB-C 转 DP / HDMI 转接器连接。显示器选对应的输入源，先试 1080p、60 Hz。在「系统设置 → 显示器 → 用作」选择扩展或镜像。")
         }
         .onChange(of: updated, initial: true) { _, _ in reload() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -647,7 +658,7 @@ private struct ControlWindow: View {
                 Metric("电池电流", value(d.batteryMA, " mA"))
             }
         }
-        DisplayCard(updated: model.updated)
+        DisplayCard(updated: model.updated, dpSummary: d.dpSummary, dpAdvice: d.dpAdvice)
         Card("常用设置", "slider.horizontal.3") {
             quick("键盘盖背光", modeText(.keyboardBacklight, d.keyboardBacklight), .power)
             quick("指纹锁屏", lockText(d.fingerprintLockEnabled), .unlock)

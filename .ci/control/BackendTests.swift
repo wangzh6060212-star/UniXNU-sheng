@@ -104,6 +104,38 @@ struct BackendTests {
         check(partial.fingerprintStage == nil && partial.fingerprintLockEnabled == nil, "unknown sensor")
         check(DeviceSnapshot().chargingText == "—", "missing device")
 
+        // The active timing is only in ext. The mode list describes capabilities,
+        // and the EDID name is untrusted display data that must never reach the UI.
+        func dpRead(_ report: String) -> DeviceSnapshot {
+            ShengParser.snapshot(pm: pm, charger: "", display: "", cpu: "", fp: "", settings: [:], dp: report)
+        }
+        let dpHeader = "dp en=1(lvl=3) stage=7 alt=1(3) active=1 lanes=4 rev=0 hpd=1 pin=3 mux=1 svid=0xff01"
+        let dpReport = """
+        \(dpHeader)
+        hw fsa=1(0x1) ps5169=1(0x2) dpver=0x12
+        aux ok=1 err=0 stat=0 dpcd=1(rev=0x14 rate=540000 lanes=4 ef=1 tps3=1 tps4=0) sink=1
+        link trained=1(cr=1 eq=1 v=0 p=0) rate=540000 lanes=4 map=0x1 ready=1(0x1) tpg=0 m/n=1/1 mvid=0
+        dpu active=1 dual=0 flips=15 frames=50 vblanks=42 ur=0
+        edid ok=1 bytes=128 mfg=TEST prod=0x1 size=30x20cm name="PRIVATE-NAME" audio=1(2ch) modes=1
+        mode[0] 3840x2160@30 pclk=297000 hb=560 pref
+        """
+        let live = dpRead(dpReport + "\next conn=1 1920x1080@60 val=4/2(r0) flip=5/3 vsync=4 hp=1\n")
+        check(live.dpSummary == "输出中 · 1920×1080 60 Hz", "active timing, not advertised EDID timing")
+        check(!(live.dpAdvice ?? "").contains("PRIVATE-NAME"), "no EDID data in advice")
+        check(dpRead(dpReport).dpSummary == "视频输出已就绪", "truncated report without ext")
+        check(dpRead(dpReport + "\next conn=1 0x999999@60 val=0/0").dpSummary == "视频输出已就绪", "ignore invalid timing")
+        check(dpRead(dpReport.replacingOccurrences(of: "tpg=0", with: "tpg=1")).dpSummary == "输出测试图案", "TPG")
+        check(dpRead(dpReport.replacingOccurrences(of: "ready=1(", with: "ready=0(")).dpSummary == "链路已建立", "not ready")
+        check(dpRead(dpReport.replacingOccurrences(of: "trained=1(", with: "trained=0(")).dpSummary == "视频链路未就绪", "training incomplete")
+        check(dpRead(dpReport.replacingOccurrences(of: "hpd=1", with: "hpd=0")).dpSummary == "等待连接外接屏", "disconnected")
+        check(dpRead(dpHeader).dpSummary == "已检测到连接", "partial report")
+        check(dpRead("dp en=0(lvl=0) stage=0 alt=0(0) active=0 lanes=0 rev=0 hpd=0").dpSummary == "外接显示未启用", "DP off")
+        for level in [1, 2] {
+            let diagnostic = dpHeader.replacingOccurrences(of: "lvl=3", with: "lvl=\(level)")
+            check(dpRead(diagnostic).dpSummary == "外接显示测试模式", "DP diagnostics only")
+        }
+        check(dpRead("dp invalid").dpSummary == nil && s.dpSummary == nil && s.dpAdvice == nil, "missing status")
+
         let allowed: [(DeviceSetting, [Int], String)] = [
             (.chargeLimit, [0] + Array(60...95), "kern.unixnu_charge_limit"),
             (.powerMode, [0, 1, 2], "kern.unixnu_power_mode"),

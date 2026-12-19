@@ -36,7 +36,7 @@ xcrun swift Icon.swift
 iconutil --convert icns AppIcon.iconset --output "$bundle/Contents/Resources/AppIcon.icns"
 codesign --force --sign - --timestamp=none "$bundle"
 codesign --verify --deep --strict --verbose=2 "$bundle"
-lipo -verify_arch arm64 "$exe"
+lipo "$exe" -verify_arch arm64
 file "$exe"
 cd "$out"
 ditto -c -k --keepParent --sequesterRsrc "$bundle" ShengControl.zip

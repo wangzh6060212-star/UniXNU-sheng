@@ -67,6 +67,7 @@ struct DeviceSnapshot {
     var touchError, touchWakeReloads: Int?
     var fingerprintStage, fingerprintError, fingerprintQSEE: Int?
     var fingerprintLockEnabled: Bool?
+    var dpSummary, dpAdvice: String?
 
     subscript(_ setting: DeviceSetting) -> Int? {
         switch setting {
@@ -141,7 +142,7 @@ enum ShengParser {
     }
 
     static func snapshot(pm: String, charger: String, display: String, cpu: String, fp: String,
-                         settings: [DeviceSetting: Int], policy: Data? = nil) -> DeviceSnapshot {
+                         settings: [DeviceSetting: Int], policy: Data? = nil, dp: String = "") -> DeviceSnapshot {
         var s = DeviceSnapshot()
         guard recognizes(pm) else { return s }
         s.isSupported = true
@@ -157,6 +158,7 @@ enum ShengParser {
         parseBattery(charger.components(separatedBy: .newlines), into: &s)
         parseDisplay(display.components(separatedBy: .newlines), into: &s)
         parseCPU(cpu.components(separatedBy: .newlines), into: &s)
+        parseDisplayPort(dp, into: &s)
         let sensor = Fields(fp)
         if sensor["sensor"] == "fpc1020" {
             s.fingerprintStage = sensor.int("stage")
@@ -166,6 +168,69 @@ enum ShengParser {
             s.fingerprintLockEnabled = lockPolicy(policy)
         }
         return s
+    }
+
+    // ShengDpCore.h sheng_dp_format_status, followed by ShengDp.cpp's optional ext row.
+    // Ignore EDID identity, advertised modes and raw registers. A 2048-byte kernel
+    // report can truncate before ext, so absence of that row never proves disconnect.
+    private static func parseDisplayPort(_ report: String, into s: inout DeviceSnapshot) {
+        let lines = report.split(separator: "\n")
+        guard let header = lines.first, header.hasPrefix("dp en=") else { return }
+        let words = header.split(separator: " ")
+        guard words.count >= 8, words[2].hasPrefix("stage="),
+              let stage = UInt8(words[2].dropFirst(6)), stage <= 7,
+              words[4] == "active=0" || words[4] == "active=1",
+              words[7] == "hpd=0" || words[7] == "hpd=1" else { return }
+        func show(_ summary: String, _ advice: String) {
+            s.dpSummary = summary
+            s.dpAdvice = advice
+        }
+        switch words[1] {
+        case "en=0(lvl=0)":
+            show("外接显示未启用", "驱动未启动。外接桌面需要支持 dp=3 的启动配置，控制中心只读取状态。")
+            return
+        case "en=1(lvl=1)", "en=1(lvl=2)":
+            show("外接显示测试模式", "当前仅用于探测或测试图案。输出 macOS 桌面需要 dp=3。")
+            return
+        case "en=1(lvl=3)": break
+        default: return
+        }
+        guard words[4] == "active=1", words[7] == "hpd=1" else {
+            show("等待连接外接屏", "请使用支持视频输出的 USB-C 线或转接器，确认显示器已开机并选对输入源。")
+            return
+        }
+        guard let link = lines.first(where: { $0.hasPrefix("link trained=") }) else {
+            show("已检测到连接", "链路状态暂不完整，请稍后刷新。")
+            return
+        }
+        let tokens = link.split(separator: " ")
+        if tokens.contains("tpg=1") {
+            show("输出测试图案", "当前为测试信号，未确认桌面输出。")
+            return
+        }
+        guard link.hasPrefix("link trained=1("), stage >= 6 else {
+            show("视频链路未就绪", "请稍后刷新。若仍无画面，可绕过扩展坞直连显示器。")
+            return
+        }
+        guard stage == 7, tokens.contains(where: { $0.hasPrefix("ready=1(") }),
+              tokens.contains("tpg=0"), lines.contains(where: { $0.hasPrefix("dpu active=1 ") }) else {
+            show("链路已建立", "尚未确认桌面输出。请在「系统设置」的「显示器」中检查外接屏。")
+            return
+        }
+        var summary = "视频输出已就绪"
+        if let ext = lines.first(where: { $0.hasPrefix("ext conn=1 ") }) {
+            let parts = ext.split(separator: " ")
+            if parts.count >= 4, parts[3].hasPrefix("val=") {
+                let mode = parts[2].split(separator: "@", omittingEmptySubsequences: false)
+                let size = mode[0].split(separator: "x", omittingEmptySubsequences: false)
+                if mode.count == 2, size.count == 2, let width = UInt16(size[0]),
+                   let height = UInt16(size[1]), let hz = UInt16(mode[1]),
+                   (1...16384).contains(width), (1...16384).contains(height), (1...500).contains(hz) {
+                    summary = "输出中 · \(width)×\(height) \(hz) Hz"
+                }
+            }
+        }
+        show(summary, "可在「系统设置」的「显示器」中调整排列或镜像。")
     }
 
     private static func parseBattery(_ lines: [String], into s: inout DeviceSnapshot) {
@@ -364,7 +429,8 @@ func readDeviceSnapshot() -> DeviceSnapshot {
     return ShengParser.snapshot(pm: pm, charger: DeviceIO.text("kern.unixnu_charger_diag"),
                                display: DeviceIO.text("kern.unixnu_disp_diag"),
                                cpu: DeviceIO.text("kern.unixnu_cpufreq"), fp: fp, settings: values,
-                               policy: fp.hasPrefix("sensor=fpc1020 ") ? DeviceIO.policy() : nil)
+                               policy: fp.hasPrefix("sensor=fpc1020 ") ? DeviceIO.policy() : nil,
+                               dp: DeviceIO.text("kern.unixnu_dp_status"))
     #else
     return DeviceSnapshot()
     #endif
