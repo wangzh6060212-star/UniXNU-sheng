@@ -33,7 +33,23 @@ usb=094920db1ce8348b079add904d037b815867c1b3
   git -C drivers/QcomDwc3 checkout --detach "$usb"
   test "$(git -C drivers/QcomDwc3 rev-parse 'HEAD^{tree}')" = 78e2f0937657465e91499fd38d01f3310ac03a48
   python3 - <<'PY'
-import pathlib, tomllib
+import hashlib, pathlib, re, tomllib
+# The 26C5035r prelink hole has 0x1db000 bytes on whole 4 KiB pages.
+# Use the read-only segment already used for board diagnostic strings.
+# Move format literals only, keeping the full log and every audio driver.
+log = pathlib.Path("package/BootLog.c")
+source = log.read_text()
+formats = []
+def move_format(match):
+    name = f"boot_log_sheng_fmt_{len(formats):02d}"
+    formats.append('static const char '+name+'[] __attribute__((section("__DATA_CONST,__const"))) = '+match[2]+';\n')
+    return match[1]+name
+source = re.sub(r'(\bsnprintf\([^,\n]+,[^,\n]+,\s*)("(?:[^"\\\n]|\\.){55,}")(?=,)', move_format, source)
+anchor = "static const char boot_log_touch_cost_format[]"
+assert len(formats) == 62 and source.count(anchor) == 1
+source = source.replace(anchor, ''.join(formats)+anchor, 1)
+assert hashlib.sha256(source.encode()).hexdigest() == "c5f2e0828556f151c3498d6ef97c62c436165dc25f13385ab0ce386af1e3a67f"
+log.write_text(source)
 # The sheng GMU populates these fields in ShengGmuBuildStartup. Keep both
 # requested and provisioned ACD states in the fail-closed GPU restart guard.
 probe = pathlib.Path("package/GpuPowerProbe.cpp")
@@ -74,8 +90,9 @@ s = s.replace(marker, marker[:-1] + ', "dp=3"]')
 assert cmd(s) == old + ["dp=3"] and len(" ".join(cmd(s)).encode()) < 1000
 p.write_text(s)
 PY
-  git add -- board.toml drivers/QcomDwc3 package/GpuPowerProbe.cpp package/ShengExternalDisplay.cpp scripts/check-gpu-power-host.py
-  git commit -m 'Use configured GMU ACD state and enable DP with QcomDwc3 #3'
+  git add -- board.toml drivers/QcomDwc3 package/GpuPowerProbe.cpp package/ShengExternalDisplay.cpp package/BootLog.c scripts/check-gpu-power-host.py
+  git commit -m 'Use GMU ACD startup state, enable DP and place diagnostic formats in DATA_CONST'
+  test "$(git rev-parse 'HEAD^{tree}')" = 667f18ffe9d46be2b15a764c770a168d1aff2cde
 )
 # Use the same source through both the in-tree path and the plugin builder.
 nm_head="$(git -C NativeMetal rev-parse HEAD)"
