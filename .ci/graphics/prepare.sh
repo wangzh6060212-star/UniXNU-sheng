@@ -8,12 +8,12 @@ export GIT_AUTHOR_DATE='2026-12-19T17:00:00Z' GIT_COMMITTER_DATE='2026-12-19T17:
 export GIT_TERMINAL_PROMPT=0
 
 board=c47c499ceeb150dc9306ece997b72ccffcb27d51
-gpu=54994d03618ce6edf9ea99cbd0df863a58c3a593
-dp=f6971736b78da8354526fa808aa9189430cf5301
+gpu=fae2ec7be7bcf8cf7f0ced0c51d3bd74a1ecceb3
+dp=9da7713b42b460287333351d6e17ca30e3fb350f
 metal=82c2454f2289ec37954a408a5d9f8cbb690046c2
 m81=7079ab9fc0364ce6b15c704716e888fc3dc39928
 m83=215d18827682721199cb2b2aa374536a0c40783d
-usb=3f90727de8e6ef8437f8b10c50a45e20c14a3e09
+usb=094920db1ce8348b079add904d037b815867c1b3
 
 # Fetch only public, pinned source. No write credentials are needed.
 (
@@ -26,15 +26,37 @@ usb=3f90727de8e6ef8437f8b10c50a45e20c14a3e09
   test "$(git rev-parse HEAD)" = "$board"
   git fetch --no-tags --depth=40 origin "$board" "$gpu" "$dp"
   git merge-base --is-ancestor "$board" "$gpu"
-  git checkout --detach "$gpu"
-  git -c merge.conflictStyle=merge -c rerere.enabled=false merge --no-commit --no-ff -s ort "$dp" || python3 "$scripts/resolve-porting.py"
-  test "$(git write-tree)" = eeafcfef1fc88dbce19dab4f1f43d20e2c07900a
-  git commit -m 'Combine sheng #224 and #222 without changing upstream display defaults'
+  git merge-base --is-ancestor "$gpu" "$dp"
+  git checkout --detach "$dp"
+  test "$(git write-tree)" = 536ca8c97e5d54e32cd8cc628912e92cb6e76493
   git -C drivers/QcomDwc3 fetch --no-tags --depth=2 https://github.com/UniXNU/QcomDwc3.git "$usb"
   git -C drivers/QcomDwc3 checkout --detach "$usb"
-  test "$(git -C drivers/QcomDwc3 rev-parse 'HEAD^{tree}')" = 154ebde6e5a50cc675933c123129de2267bf74f5
+  test "$(git -C drivers/QcomDwc3 rev-parse 'HEAD^{tree}')" = 78e2f0937657465e91499fd38d01f3310ac03a48
   python3 - <<'PY'
 import pathlib, tomllib
+# The sheng GMU populates these fields in ShengGmuBuildStartup. Keep both
+# requested and provisioned ACD states in the fail-closed GPU restart guard.
+probe = pathlib.Path("package/GpuPowerProbe.cpp")
+test = pathlib.Path("scripts/check-gpu-power-host.py")
+votes = pathlib.Path("package/ShengGmuVotes.c").read_text()
+assert "c.acd_enable_mask|=" in votes and "c.acd_count++" in votes
+code = probe.read_text()
+assert "AdrenoHfiStartupConfig gStartup;" in code
+needle = "native_gpu_acd[0] != 0"
+assert code.count(needle) == 2 and code.count("gVoteInputs.enable_acd != 0u") == 2
+guard = "(gStartup.acd_enable_mask != 0u || gStartup.acd_count != 0u)"
+probe.write_text(code.replace(needle, guard))
+regression = test.read_text()
+assert regression.count(needle) == 1
+test.write_text(regression.replace(needle, guard))
+# In the pinned framebuffer, native_legacy_blank_state already accepts
+# updated == disabled == 0x80000000 and background == 0xff000000.
+external = pathlib.Path("package/ShengExternalDisplay.cpp")
+old_branch = ("(native_legacy_blank_state(bm0, bm1, bm2) ||\n"
+              "                     native_legacy_background_only_state(bm0, bm1, bm2))")
+src = external.read_text()
+assert src.count(old_branch) == 1
+external.write_text(src.replace(old_branch, "native_legacy_blank_state(bm0, bm1, bm2)"))
 p = pathlib.Path("board.toml")
 s = p.read_text()
 def cmd(text):
@@ -48,8 +70,8 @@ s = s.replace(marker, marker[:-1] + ', "dp=3"]')
 assert cmd(s) == old + ["dp=3"] and len(" ".join(cmd(s)).encode()) < 1000
 p.write_text(s)
 PY
-  git add -- board.toml drivers/QcomDwc3
-  git commit -m 'Enable external DP scanout with the QcomDwc3 #3 USB-C hooks'
+  git add -- board.toml drivers/QcomDwc3 package/GpuPowerProbe.cpp package/ShengExternalDisplay.cpp scripts/check-gpu-power-host.py
+  git commit -m 'Use configured GMU ACD state and enable DP with QcomDwc3 #3'
 )
 # Use the same source through both the in-tree path and the plugin builder.
 nm_head="$(git -C NativeMetal rev-parse HEAD)"
