@@ -7,11 +7,11 @@ export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EM
 export GIT_AUTHOR_DATE='2026-12-20T12:00:00Z' GIT_COMMITTER_DATE='2026-12-20T12:00:00Z'
 export GIT_TERMINAL_PROMPT=0
 
-board=2b312fb569841bb39500164381d7a53bafe2bb83
-core=2d8ccca90233ae45f4e100ca7e97bdf668e2db4a
+board=01741f366a1d2a3aba9d311fa5fce5243b029e7b
+core=3b3c64562cd4693f2012fc3ccadbd072103c9fd4
 metal=db624fa171b0a414a6fd400b20a479749941d123
 m83=215d18827682721199cb2b2aa374536a0c40783d
-usb=094920db1ce8348b079add904d037b815867c1b3
+usb=7c13943a757cd5e0234b51e13b159c858de6b57b
 
 # Require the original macOS 16K revalidation fix in the active profile
 # before retiring the temporary board patch from the selected series.
@@ -22,8 +22,9 @@ test "$(git -C UniXNU rev-parse HEAD:drivers/NativeMetal)" = "$metal"
 test "$(git -C UniXNU rev-parse "HEAD:$profile/xnu-12377/$fix")" = 81e71f12c756326e474d95b5b43e6c481e435a2c
 grep -Fxq "../xnu-12377/$fix" "UniXNU/$profile/xnu/series"
 test "$(git -C device/drivers/QcomDwc3 rev-parse HEAD)" = "$usb"
-test "$(git -C device/drivers/QcomIris rev-parse HEAD)" = 0fe88e30dcf171ba12861ab60216fb4f120dcad5
+test "$(git -C device/drivers/QcomIris rev-parse HEAD)" = d037ff989b174053979275f0cb444811fa397c86
 
+test "$(git -C device/drivers/QcomCamera rev-parse HEAD)" = a72a3d218f24ed4c1ec640192081d74467fdfb59
 # Upstream #81 and the old local integration have the same tree.
 (
   cd NativeMetal
@@ -34,11 +35,11 @@ test "$(git -C device/drivers/QcomIris rev-parse HEAD)" = 0fe88e30dcf171ba12861a
 (
   cd device
   test "$(git rev-parse HEAD)" = "$board"
-  test "$(git write-tree)" = e53ec472f5f2081cea431ed0ee35f9be24dc6611
+  test "$(git write-tree)" = 6ae2b285188dfc82b07e684cba4145925a5e7a69
   test -z "$(git status --porcelain --untracked-files=no)"
   python3 - <<'PY'
 import hashlib, pathlib, re, tomllib
-# #240 moves 1.7 KiB of constant tables. Keep the verified additional margin
+# Keep the remaining 39 long log formats out of the code segment. Keep the verified additional margin
 # for alignment and #200 by moving the same diagnostic literals as before.
 log = pathlib.Path("package/BootLog.c")
 source = log.read_text()
@@ -49,9 +50,9 @@ def move_format(match):
     return match[1]+name
 source = re.sub(r'(\bsnprintf\([^,\n]+,[^,\n]+,\s*)("(?:[^"\\\n]|\\.){55,}")(?=,)', move_format, source)
 anchor = "static const char boot_log_touch_cost_format[]"
-assert len(formats) == 62 and source.count(anchor) == 1
+assert len(formats) == 39 and source.count(anchor) == 1
 source = source.replace(anchor, ''.join(formats)+anchor, 1)
-assert hashlib.sha256(source.encode()).hexdigest() == "c5f2e0828556f151c3498d6ef97c62c436165dc25f13385ab0ce386af1e3a67f"
+assert hashlib.sha256(source.encode()).hexdigest() == "9db65e06e43ab997549447e71a1ea58bb927b32c37d633833bf1af484e1b2e3d"
 log.write_text(source)
 # Core #398 restores normal signed-text revalidation. Drop #220 from the
 # selected series. Keep its inactive source file for porting.toml references.
@@ -72,15 +73,15 @@ assert {"gpu-metal=1", "dpu-ubwc=2", "dpu-scanout=2", "vsync=120", "vsync-fixed=
 assert not any(x.startswith(("dp=", "data-reset=")) for x in old)
 marker = '"vm_compression_limit=163840", "ci-mps=0", "fingerprint=1"]'
 assert s.count(marker) == 1
-s = s.replace(marker, marker[:-1] + ', "dp=3"]')
-assert cmd(s) == old + ["dp=3"] and len(" ".join(cmd(s)).encode()) < 1000
+s = s.replace(marker, marker[:-1] + ', "dp=3", "materialize-library-apple=0"]')
+assert cmd(s) == old + ["dp=3", "materialize-library-apple=0"] and len(" ".join(cmd(s)).encode()) < 1000
 p.write_text(s)
 PY
   git add -- board.toml patches/xnu-12377/series package/BootLog.c
   git diff --cached --check
   git commit -m 'Enable DP, reserve prelink space and retire temporary dyld workaround after UniXNU #398'
-  test "$(git rev-parse 'HEAD^{tree}')" = 3ce1676affb5bad0d832e54657071c8ed9f0750f
-  test "$(git rev-parse HEAD)" = 7398dc8bd80100d1458fdb8807ad0b1fed8fbf23
+  test "$(git rev-parse 'HEAD^{tree}')" = 0313a8867c5e2a09d5b3da6bf063ac7445b81849
+  test "$(git rev-parse HEAD)" = e07857cf9ceea05867d2a4cd3dfb660209768936
   # Apply only the reviewed #200 BootReset.c change.
   test "$(git rev-parse HEAD:package/BootReset.c)" = b801702b06c12e44aa975e43c0bfe10f72ae865a
   git apply --check --index "$scripts/clean-shutdown.patch"
@@ -88,8 +89,8 @@ PY
   test "$(git diff --cached --name-only)" = package/BootReset.c
   test "$(git rev-parse :package/BootReset.c)" = 106f204af09574042f11f481256a29254489a3f3
   git commit -m 'Test sheng #200 on clean shutdown and restart'
-  test "$(git rev-parse 'HEAD^{tree}')" = a475010c1d19b7d87d7c598e5bd12e6656279032
-  test "$(git rev-parse HEAD)" = 5061d6b26f8fa0eaaf6717f5685f81dca4d21b9f
+  test "$(git rev-parse 'HEAD^{tree}')" = 3a658f3a42ddd85bf36571f37a8ca668e6902017
+  test "$(git rev-parse HEAD)" = 749fe12feea50b5901e2e844cba672b1f756d515
 )
 # Use the same source through both the in-tree path and the plugin builder.
 nm_head="$(git -C NativeMetal rev-parse HEAD)"
@@ -112,7 +113,7 @@ git -C NativeMetal log -1 --format='NativeMetal %H %T'
 # official fetcher and digest checks. Both hosts supply the same Linux commit.
 (
   cd device/drivers/QcomIris
-  test "$(git rev-parse HEAD)" = 0fe88e30dcf171ba12861ab60216fb4f120dcad5
+  test "$(git rev-parse HEAD)" = d037ff989b174053979275f0cb444811fa397c86
   for delay in 2 5 10; do
     if python3 tools/fetch-sources.py; then break; fi
     sleep "$delay"
