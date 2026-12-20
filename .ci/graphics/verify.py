@@ -42,6 +42,8 @@ check(sha256(root / 'runtime/data.dbr') == manifest['runtime']['inputs']['data_r
 check(rev('device/drivers/QcomDwc3') == '7c13943a757cd5e0234b51e13b159c858de6b57b', 'Wrong USB source')
 check(rev('device/drivers/QcomCamera') == 'a72a3d218f24ed4c1ec640192081d74467fdfb59', 'Wrong Camera source')
 check(rev('device/drivers/QcomIris') == 'd037ff989b174053979275f0cb444811fa397c86', 'Wrong video source')
+check(rev('UniXNU/kits/XnuPrelink') == '53ff597210bc8c2e0a3fce0d2f6c9996f71acfcd', 'Wrong prelink tool')
+check(len(manifest['kernel_command_line'].encode()) == 932, 'Unexpected command line size')
 check(not any(s.startswith("cam=0") for s in args), 'Camera disabled')
 metal = rev('NativeMetal')
 in_tree = rev('UniXNU/drivers/NativeMetal')
