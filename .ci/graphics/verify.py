@@ -43,7 +43,11 @@ check(rev('device/drivers/QcomDwc3') == '7c13943a757cd5e0234b51e13b159c858de6b57
 check(rev('device/drivers/QcomCamera') == 'a72a3d218f24ed4c1ec640192081d74467fdfb59', 'Wrong Camera source')
 check(rev('device/drivers/QcomIris') == 'd037ff989b174053979275f0cb444811fa397c86', 'Wrong video source')
 check(rev('UniXNU/kits/XnuPrelink') == '53ff597210bc8c2e0a3fce0d2f6c9996f71acfcd', 'Wrong prelink tool')
-check(len(manifest['kernel_command_line'].encode()) == 932, 'Unexpected command line size')
+# Keep the complete tested Gen2 command line except for the two sensor/network
+# switches and the trial-only control that skips the Library/Apple migration.
+check(hashlib.sha256(manifest['kernel_command_line'].encode()).hexdigest() ==
+      'd58c7e3070164ef1baa5825ba969b6ecbf7362f6f7585fb769cbfd05fb793449',
+      'Unexpected change to the Gen3 trial command line')
 check(not any(s.startswith("cam=0") for s in args), 'Camera disabled')
 metal = rev('NativeMetal')
 in_tree = rev('UniXNU/drivers/NativeMetal')
