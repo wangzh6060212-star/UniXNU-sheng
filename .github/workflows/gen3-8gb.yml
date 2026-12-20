@@ -1,8 +1,8 @@
-name: Sheng 8GB Gen3
+name: Sheng 8GB Gen3 UVC
 # Isolated test build. Keep the main branch and the normal package job unchanged.
 on:
   push:
-    branches: ['test/sheng-8gb-gen3-20261220']
+    branches: ['test/sheng-8gb-gen3-uvc-20261220']
     paths: ['.ci/graphics/**', '.github/workflows/gen3-8gb.yml']
   workflow_dispatch:
 
@@ -11,12 +11,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: sheng-8gb-gen3-${{ github.ref }}
+  group: sheng-8gb-gen3-uvc-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-gen3-20261220'
+    if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-gen3-uvc-20261220'
     runs-on: macos-26
     timeout-minutes: 360
     env:
@@ -32,14 +32,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: UniXNU/UniXNU-sheng
-          ref: 01741f366a1d2a3aba9d311fa5fce5243b029e7b
+          ref: 4c68819573c8a927f8d56026c2c1e6e8c58d8580
           path: device
           submodules: recursive
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/UniXNU
-          ref: 3b3c64562cd4693f2012fc3ccadbd072103c9fd4
+          ref: c0748a38f5d55359f21074988a7ce71975b08cd9
           path: UniXNU
           submodules: recursive
           persist-credentials: false
@@ -62,13 +62,13 @@ jobs:
           path: ${{ env.OUT }}/runtime
           run-id: 50502611874
           github-token: ${{ github.token }}
-      - name: Check original seed and input metadata
+      - name: Check original seed and input metadata before building UVC
         run: |
           cd "$OUT/runtime"
           python3 - <<'PY'
           import json, hashlib, pathlib
           given = json.loads(pathlib.Path("inputs.json").read_text())["inputs"]["data_ramdisk"]["sha256"]
-          if hashlib.sha256(pathlib.Path("data.dbr").read_bytes()).hexdigest() != given:
+          if given != "8c656434f22e6383d510a811fa51b96e085a824dcaba7969cd0c318c3f5cc1b2" or hashlib.sha256(pathlib.Path("data.dbr").read_bytes()).hexdigest() != given:
               raise SystemExit("Seed mismatch")
           PY
       - name: select Xcode
@@ -140,6 +140,7 @@ jobs:
       - name: Build only the 8 GiB image with the existing Data seed
         working-directory: device
         env:
+          UNIXNU_IPSW_JOBS: "24"
           UNIXNU_UNIQUE_CHIP_ID: "00000001"
           GITHUB_TOKEN: ${{ github.token }}
         run: scripts/package.sh --os macos --page-size 16k --ram 8gb --gpu-backend native --unixnu ../UniXNU --uefi ../uefi-sheng
@@ -149,7 +150,7 @@ jobs:
       - name: Preserve the tested boot image and provenance
         uses: actions/upload-artifact@v4
         with:
-          name: sheng-8gb-gen3
+          name: sheng-8gb-gen3-uvc
           retention-days: 1
           if-no-files-found: error
           path: |

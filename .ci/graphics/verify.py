@@ -40,15 +40,17 @@ record = manifest['outputs']['boot.img']
 check(sha256(boot) == record['sha256'] and boot.stat().st_size == record['bytes'], 'Boot mismatch')
 check(sha256(root / 'runtime/data.dbr') == manifest['runtime']['inputs']['data_ramdisk'], 'Seed mismatch')
 check(rev('device/drivers/QcomDwc3') == '7c13943a757cd5e0234b51e13b159c858de6b57b', 'Wrong USB source')
-check(rev('device/drivers/QcomCamera') == 'a72a3d218f24ed4c1ec640192081d74467fdfb59', 'Wrong Camera source')
+check(rev('device/drivers/QcomCamera') == '9b422724914f1ad1db3de98855dee3f45d07e769', 'Wrong Camera source')
 check(rev('device/drivers/QcomIris') == 'd037ff989b174053979275f0cb444811fa397c86', 'Wrong video source')
-check(rev('UniXNU/kits/XnuPrelink') == '53ff597210bc8c2e0a3fce0d2f6c9996f71acfcd', 'Wrong prelink tool')
+check(rev('UniXNU/kits/XnuPrelink') == 'c9082c97af3e5445dbce5e1739d24dfa225c0042', 'Wrong prelink tool')
 # Keep the complete tested Gen2 command line except for the two sensor/network
 # switches and the trial-only control that skips the Library/Apple migration.
 check(hashlib.sha256(manifest['kernel_command_line'].encode()).hexdigest() ==
       'd58c7e3070164ef1baa5825ba969b6ecbf7362f6f7585fb769cbfd05fb793449',
       'Unexpected change to the Gen3 trial command line')
 check(not any(s.startswith("cam=0") for s in args), 'Camera disabled')
+check('camera_tool' not in Path('device/board.toml').read_text(), 'Unexpected legacy camera packaging')
+check(rev('device', 'HEAD^{tree}') == 'ee3d39e23a511c9c2d0cc44651c4c8fe95e340f9', 'Unexpected UVC integration')
 metal = rev('NativeMetal')
 in_tree = rev('UniXNU/drivers/NativeMetal')
 staged = rev('UniXNU', ':drivers/NativeMetal')
@@ -57,14 +59,14 @@ print('NativeMetal external, submodule, gitlink, manifest', metal, in_tree, stag
 check(rev('NativeMetal', 'HEAD^{tree}') == '0155120ee2956ff04fbb1ec5d6bfc273bd611b49'
       and metal == in_tree == staged == '176ea2fdcaeee9d17d84f660f588cc1d4b99cc10',
       'Wrong NativeMetal source')
-check(rev('device', 'HEAD~2^{tree}') == '6ae2b285188dfc82b07e684cba4145925a5e7a69', 'Wrong board source')
-check(rev('device', 'HEAD~1^{tree}') == '0313a8867c5e2a09d5b3da6bf063ac7445b81849', 'Wrong graphics tree')
-check(rev('device', 'HEAD~1') == 'e07857cf9ceea05867d2a4cd3dfb660209768936', 'Wrong graphics parent')
+check(rev('device', 'HEAD~2^{tree}') == 'a974a4ef236891adb5ce8cf3299de285165168aa', 'Wrong board source')
+check(rev('device', 'HEAD~1^{tree}') == '0477da8f8f0d64d7acb156c80fcb3ca495a40f05', 'Wrong graphics tree')
+check(rev('device', 'HEAD~1') == '73c2205b6f6bb3e0f4e1c4bcac70b7470a1eec6e', 'Wrong graphics parent')
 check(subprocess.check_output(['git','-C','device','diff','--name-only','HEAD~1','HEAD'], text=True).splitlines() == ['package/BootReset.c'], 'Unexpected board changes')
 check(rev('device', 'HEAD:package/BootReset.c') == '106f204af09574042f11f481256a29254489a3f3', 'Wrong power fix')
 check(sha256(Path('device/package/BootReset.c')) == 'e02fc006b3044dd332c91dfbf10860786b09d973e73879737252a1437d24090b', 'Unexpected BootReset.c')
-check(rev("device") == "749fe12feea50b5901e2e844cba672b1f756d515", "Unexpected Gen3 board")
-check(rev("UniXNU") == "3b3c64562cd4693f2012fc3ccadbd072103c9fd4", "Unexpected Gen3 core")
+check(rev("device") == "45a2d2f6bf4bbfe38305f56612ddbfcd686472db", "Unexpected Gen3 board")
+check(rev("UniXNU") == "c0748a38f5d55359f21074988a7ce71975b08cd9", "Unexpected Gen3 core")
 check(rev("uefi-sheng") == "39e7a6ea91b80941cdf9e1dafaad7264909c2d06", "UEFI changed")
 check(rev("device/drivers/ShengUfs") == "d9cdb02ce0f9a601224612cbbc791dc71c101801", "Unexpected UFS source")
 patches={Path(p).name for p in manifest["patches"]}

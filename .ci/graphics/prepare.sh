@@ -7,8 +7,8 @@ export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EM
 export GIT_AUTHOR_DATE='2026-12-20T12:00:00Z' GIT_COMMITTER_DATE='2026-12-20T12:00:00Z'
 export GIT_TERMINAL_PROMPT=0
 
-board=01741f366a1d2a3aba9d311fa5fce5243b029e7b
-core=3b3c64562cd4693f2012fc3ccadbd072103c9fd4
+board=4c68819573c8a927f8d56026c2c1e6e8c58d8580
+core=c0748a38f5d55359f21074988a7ce71975b08cd9
 metal=db624fa171b0a414a6fd400b20a479749941d123
 m83=215d18827682721199cb2b2aa374536a0c40783d
 usb=7c13943a757cd5e0234b51e13b159c858de6b57b
@@ -24,7 +24,12 @@ grep -Fxq "../xnu-12377/$fix" "UniXNU/$profile/xnu/series"
 test "$(git -C device/drivers/QcomDwc3 rev-parse HEAD)" = "$usb"
 test "$(git -C device/drivers/QcomIris rev-parse HEAD)" = d037ff989b174053979275f0cb444811fa397c86
 
-test "$(git -C device/drivers/QcomCamera rev-parse HEAD)" = a72a3d218f24ed4c1ec640192081d74467fdfb59
+test "$(git -C device/drivers/QcomCamera rev-parse HEAD)" = 9b422724914f1ad1db3de98855dee3f45d07e769
+test "$(git -C UniXNU rev-parse HEAD:kits/XnuPrelink)" = c9082c97af3e5445dbce5e1739d24dfa225c0042
+test ! -e device/scripts/build-sheng-camera.py
+grep -Fq 'OSMetaClass::preModLoad(' device/package/ShengVirtualUvc.cpp
+grep -Fq 'OSMetaClass::postModLoad(' device/package/ShengVirtualUvc.cpp
+grep -Fq 'IOSleep(4500)' device/package/CameraProbe.cpp
 # Upstream #81 and the old local integration have the same tree.
 (
   cd NativeMetal
@@ -35,7 +40,7 @@ test "$(git -C device/drivers/QcomCamera rev-parse HEAD)" = a72a3d218f24ed4c1ec6
 (
   cd device
   test "$(git rev-parse HEAD)" = "$board"
-  test "$(git write-tree)" = 6ae2b285188dfc82b07e684cba4145925a5e7a69
+  test "$(git write-tree)" = a974a4ef236891adb5ce8cf3299de285165168aa
   test -z "$(git status --porcelain --untracked-files=no)"
   python3 - <<'PY'
 import hashlib, pathlib, re, tomllib
@@ -80,8 +85,8 @@ PY
   git add -- board.toml patches/xnu-12377/series package/BootLog.c
   git diff --cached --check
   git commit -m 'Enable DP, reserve prelink space and retire temporary dyld workaround after UniXNU #398'
-  test "$(git rev-parse 'HEAD^{tree}')" = 0313a8867c5e2a09d5b3da6bf063ac7445b81849
-  test "$(git rev-parse HEAD)" = e07857cf9ceea05867d2a4cd3dfb660209768936
+  test "$(git rev-parse 'HEAD^{tree}')" = 0477da8f8f0d64d7acb156c80fcb3ca495a40f05
+  test "$(git rev-parse HEAD)" = 73c2205b6f6bb3e0f4e1c4bcac70b7470a1eec6e
   # Apply only the reviewed #200 BootReset.c change.
   test "$(git rev-parse HEAD:package/BootReset.c)" = b801702b06c12e44aa975e43c0bfe10f72ae865a
   git apply --check --index "$scripts/clean-shutdown.patch"
@@ -89,8 +94,8 @@ PY
   test "$(git diff --cached --name-only)" = package/BootReset.c
   test "$(git rev-parse :package/BootReset.c)" = 106f204af09574042f11f481256a29254489a3f3
   git commit -m 'Test sheng #200 on clean shutdown and restart'
-  test "$(git rev-parse 'HEAD^{tree}')" = 3a658f3a42ddd85bf36571f37a8ca668e6902017
-  test "$(git rev-parse HEAD)" = 749fe12feea50b5901e2e844cba672b1f756d515
+  test "$(git rev-parse 'HEAD^{tree}')" = ee3d39e23a511c9c2d0cc44651c4c8fe95e340f9
+  test "$(git rev-parse HEAD)" = 45a2d2f6bf4bbfe38305f56612ddbfcd686472db
 )
 # Use the same source through both the in-tree path and the plugin builder.
 nm_head="$(git -C NativeMetal rev-parse HEAD)"
