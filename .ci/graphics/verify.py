@@ -38,6 +38,15 @@ for option in required:
 boot = root / 'boot/boot-8gb.img'
 record = manifest['outputs']['boot.img']
 check(sha256(boot) == record['sha256'] and boot.stat().st_size == record['bytes'], 'Boot mismatch')
+with boot.open('rb') as reader:
+    hdr = reader.read(4096)
+check(len(hdr) == 4096 and hdr[:8] == b'ANDROID!' and
+      int.from_bytes(hdr[40:44], 'little') == 4 and not any(hdr[44:1580]),
+      'Expected Android v4 image without a second command line')
+check(0 < boot.stat().st_size <= 192 * 1024 * 1024 and
+      len((manifest['kernel_command_line'] + ' data-reset=1').encode()) < 1000,
+      'Boot image or menu command line is too large')
+print('Gen4 image SHA256=' + record['sha256'])
 check(sha256(root / 'runtime/data.dbr') == manifest['runtime']['inputs']['data_ramdisk'], 'Seed mismatch')
 check(rev('device/drivers/QcomDwc3') == '7c13943a757cd5e0234b51e13b159c858de6b57b', 'Wrong USB source')
 check(rev('device/drivers/QcomCamera') == 'a72a3d218f24ed4c1ec640192081d74467fdfb59', 'Wrong Camera source')
