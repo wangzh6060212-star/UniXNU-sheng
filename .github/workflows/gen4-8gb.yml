@@ -11,16 +11,18 @@ permissions:
   actions: read
 
 concurrency:
-  group: sheng-8gb-gen4-${{ github.ref }}
+  group: sheng-8gb-gen4-intel-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-gen4-20261221'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_FROM_API: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
       OUT: UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos
     steps:
       - name: Read the pinned integration scripts
@@ -92,6 +94,25 @@ jobs:
 
       - name: tools
         run: |
+          # Use the last matching official Intel bottles for both LLVM and LLD.
+          # This is an ephemeral hosted runner. Keep the tablet target and the
+          # Apple compiler identical to the Apple Silicon workflow.
+          test "$(uname -m)" = x86_64
+          xcodebuild -version | grep -Fx 'Xcode 26.6'
+          xcodebuild -version | grep -Fx 'Build version 17F113'
+          xcrun --sdk macosx --show-sdk-version
+          printf 'int target_probe(void) { return 0; }\n' | xcrun -sdk macosx clang -target arm64e-apple-macos13.0 -x c -c - -o "$RUNNER_TEMP/target.o"
+          xcrun lipo -archs "$RUNNER_TEMP/target.o" | grep -Fx arm64e
+          core="$(brew --repository)/Library/Taps/homebrew/homebrew-core"
+          if [ ! -d "$core/.git" ]; then
+            mkdir -p "$core"
+            git init -q "$core"
+            git -C "$core" remote add origin https://github.com/Homebrew/homebrew-core
+          fi
+          hash=4c53d1f9e8fe493c0f85ce3ceb83344098f24fff
+          git -C "$core" fetch --no-tags --depth=1 https://github.com/Homebrew/homebrew-core.git "$hash"
+          git -C "$core" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$core" rev-parse HEAD)" = "$hash"
           brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
