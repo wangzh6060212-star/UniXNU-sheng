@@ -1,0 +1,159 @@
+name: Sheng 8GB Gen4
+# Isolated test build. Keep the main branch and the normal package job unchanged.
+on:
+  push:
+    branches: ['test/sheng-8gb-gen4-20261221']
+    paths: ['.ci/graphics/**', '.github/workflows/gen4-8gb.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sheng-8gb-gen4-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-gen4-20261221'
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      OUT: UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos
+    steps:
+      - name: Read the pinned integration scripts
+        uses: actions/checkout@v4
+        with:
+          path: integration
+          persist-credentials: false
+      - name: Check out the pinned sheng board
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU-sheng
+          ref: 01741f366a1d2a3aba9d311fa5fce5243b029e7b
+          path: device
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 3b3c64562cd4693f2012fc3ccadbd072103c9fd4
+          path: UniXNU
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/NativeMetal
+          ref: db624fa171b0a414a6fd400b20a479749941d123
+          path: NativeMetal
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          ref: f8cd5789f33614fabee0901fbb512b050efbaa58
+          path: uefi-sheng
+          persist-credentials: false
+      - name: Restore the exact original macOS installation seed from the default branch cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.OUT }}/runtime/data.dbr
+            ${{ env.OUT }}/runtime/inputs.json
+          key: data-seed-v3-ae5ce162888ee3eb-macos-16k
+          fail-on-cache-miss: true
+      - name: Check original seed and input metadata
+        run: |
+          cd "$OUT/runtime"
+          python3 - <<'PY'
+          import json, hashlib, pathlib
+          given = json.loads(pathlib.Path("inputs.json").read_text())["inputs"]["data_ramdisk"]["sha256"]
+          if given != "8c656434f22e6383d510a811fa51b96e085a824dcaba7969cd0c318c3f5cc1b2" or hashlib.sha256(pathlib.Path("data.dbr").read_bytes()).hexdigest() != given:
+              raise SystemExit("Seed mismatch")
+          PY
+      - name: select Xcode
+        run: |
+          XCODE_DEV=""
+          if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
+            XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
+          else
+            LATEST_26=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_26" ] && [ -d "$LATEST_26/Contents/Developer" ]; then
+              XCODE_DEV="$LATEST_26/Contents/Developer"
+            elif [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+              XCODE_DEV="/Applications/Xcode.app/Contents/Developer"
+            fi
+          fi
+          [ -n "$XCODE_DEV" ] || { echo "No usable Xcode installation found under /Applications" >&2; exit 1; }
+          echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
+          DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
+
+      - name: tools
+        run: |
+          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          LLVM_PREFIX=$(brew --prefix llvm)
+          LLD_PREFIX=$(brew --prefix lld)
+          BISON_PREFIX=$(brew --prefix bison)
+          # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
+          {
+            echo "$HOME/.cargo/bin"
+            echo "$BISON_PREFIX/bin"
+          } >> "$GITHUB_PATH"
+          TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
+          mkdir -p "$TOOLCHAIN_DIR"
+          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+            ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
+          done
+          ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
+          echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
+          echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
+
+          RUST_CHANNEL="stable"
+          if [ -f "NativeMetal/rust-toolchain.toml" ]; then
+            PARSED=$(python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          tc = tomllib.loads(Path('NativeMetal/rust-toolchain.toml').read_text()).get('toolchain', {})
+          print(tc.get('channel', 'stable'))
+          PY
+            )
+            [ -n "$PARSED" ] && RUST_CHANNEL="$PARSED"
+          fi
+          rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
+          rustup default "$RUST_CHANNEL"
+
+          # Fail fast, naming the tool, before building.
+          ok=1
+          for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
+                   mformat mcopy ipsw unifdef zstd; do
+            command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
+          done
+          for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+            [ -x "$TOOLCHAIN_DIR/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
+          done
+          [ "$ok" = 1 ]
+
+      - name: Prepare Gen4, preserving the graphics and shutdown fixes
+        run: bash integration/.ci/graphics/prepare.sh
+      - name: Build only the 8 GiB image with the existing Data seed
+        working-directory: device
+        env:
+          UNIXNU_UNIQUE_CHIP_ID: "00000001"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: scripts/package.sh --os macos --page-size 16k --ram 8gb --gpu-backend native --unixnu ../UniXNU --uefi ../uefi-sheng
+      - name: Check the result
+        run: |
+          python3 integration/.ci/graphics/verify.py "$OUT"
+      - name: Preserve the tested boot image and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheng-8gb-gen4
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            ${{ env.OUT }}/boot/boot-8gb.img
+            ${{ env.OUT }}/package.manifest.json
+            ${{ env.OUT }}/graphics.json

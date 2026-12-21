@@ -91,7 +91,39 @@ PY
   git commit -m 'Test sheng #200 on clean shutdown and restart'
   test "$(git rev-parse 'HEAD^{tree}')" = 3a658f3a42ddd85bf36571f37a8ca668e6902017
   test "$(git rev-parse HEAD)" = 749fe12feea50b5901e2e844cba672b1f756d515
+  # sheng #265 limits the bootloader request to intentional timed resets.
+  # sheng #266 selects uefi-sheng #15, including in our workflow checkout.
+  python3 - <<'PY'
+import pathlib, hashlib, tomllib
+def change(file, old, new):
+    p=pathlib.Path(file)
+    s=p.read_text()
+    assert s.count(old)==1, file
+    p.write_text(s.replace(old,new))
+change("package/BootLog.c", "if (&boot_reset_mark_bootloader) boot_reset_mark_bootloader(", "if (autoreset && &boot_reset_mark_bootloader) boot_reset_mark_bootloader(")
+assert hashlib.sha256(pathlib.Path('package/BootLog.c').read_bytes()).hexdigest()=='dbf6152c0fed6ab1ff5652b5c98f020db25c643287f2aceaab9ae94c4c77b9ac'
+for fn in [".github/workflows/package.yml","porting.toml"]:
+    change(fn, "39e7a6ea91b80941cdf9e1dafaad7264909c2d06", "f8cd5789f33614fabee0901fbb512b050efbaa58")
+# The macOS kernel enables platform sleep internally. Retain the safe core
+# PSCI selection and enable display standby, without cutting panel bias.
+assert ' platform-sleep=1 ' in pathlib.Path("package/BootWatchdogPolicy.c").read_text()
+assert 'armcpu_sleep_psci_control(1, 0x40000004u)' in pathlib.Path("package/ShengSleep.cpp").read_text()
+assert '0xd0000000:0x11000' in pathlib.Path('board.toml').read_text()
+change('board.toml','"dp=3", "materialize-library-apple=0"]','"dp=3", "materialize-library-apple=0", "storage-probe=1", "build-tag=g4s1", "cam=0", "disp-standby=3"]')
+args=tomllib.loads(pathlib.Path("board.toml").read_text())['os_overrides']['macos-27.3-26C5035r']['payload']['kernel_args']
+assert len(" ".join(args).encode()) == 984
+assert not any(a.startswith(("autoreset=", "data-reset=", "platform-sleep=","platform-sleep-psci=")) for a in args)
+PY
+  git add -- package/BootLog.c .github/workflows/package.yml porting.toml board.toml
+  git diff --cached --check
+  test "$(git rev-parse :package/BootLog.c)" = 0ebf9a6f8e40a25eaab59d949ce654ba3a53dc5b
+  GIT_AUTHOR_DATE='2026-12-21T11:50:00Z' GIT_COMMITTER_DATE='2026-12-21T11:50:00Z' git commit -m 'Gen4: adopt sheng #265 and #266, keep camera off and enable display standby'
+  test "$(git rev-parse HEAD)" = 6096cb4cfe89febf829fc1d5fbea6170d4c4b6ce
+  test "$(git rev-parse 'HEAD^{tree}')" = bb59a5144528e91f805eca9952cc08b00a0c2260
 )
+test "$(git -C uefi-sheng rev-parse HEAD)" = f8cd5789f33614fabee0901fbb512b050efbaa58
+test "$(git -C uefi-sheng rev-parse 'HEAD^{tree}')" = 84f2f09d127a7c48a2516f5cb59743a1f793cbc8
+test "$(git -C uefi-sheng rev-parse HEAD:Platforms/Xiaomi/shengPkg/Library/ShengPlatformSecLib/ShengPlatformSecLib.c)" = 5e389e7b920722d51fec7a1412e75eb0cf193a1f
 # Use the same source through both the in-tree path and the plugin builder.
 nm_head="$(git -C NativeMetal rev-parse HEAD)"
 git -C UniXNU/drivers/NativeMetal fetch --no-tags --update-shallow "$root/NativeMetal" HEAD
