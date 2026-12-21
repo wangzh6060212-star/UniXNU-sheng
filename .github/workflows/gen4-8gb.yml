@@ -113,6 +113,13 @@ jobs:
           git -C "$core" fetch --no-tags --depth=1 https://github.com/Homebrew/homebrew-core.git "$hash"
           git -C "$core" checkout -q --detach FETCH_HEAD
           test "$(git -C "$core" rev-parse HEAD)" = "$hash"
+          # The 23.1.0 LLVM bottle was republished. Use GitHub's Intel
+          # snapshot for LLVM and the last Intel LLD formula for LLD.
+          llvm_rev=9e0071fca71f307d466b49e932a3a418931b1543
+          git -C "$core" fetch --no-tags --depth=1 https://github.com/Homebrew/homebrew-core.git "$llvm_rev"
+          git -C "$core" checkout "$llvm_rev" -- Formula/l/llvm.rb
+          test "$(git -C "$core" hash-object Formula/l/llvm.rb)" = 2c0f201d568a37e0c55c33cdbf15f8c3aae190e8
+          test "$(git -C "$core" hash-object Formula/l/lld.rb)" = a493adaa4951f0d7d14291731ab872b2bb7e7cb7
           brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
