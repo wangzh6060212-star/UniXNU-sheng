@@ -163,6 +163,14 @@ jobs:
           python3 integration/.ci/g3p2/port.py
           python3 device/scripts/build-fingerprint-app.py "$RUNNER_TEMP/touch-test"
           codesign --verify --strict "$RUNNER_TEMP/touch-test/sheng-biometricd"
+      - name: Extract verified stock fingerprint firmware before assembling the runtime
+        working-directory: device
+        env:
+          UNIXNU_REQUIRE_FINGERPRINT_TA: "1"
+        run: |
+          python3 scripts/download-sheng-firmware.py
+          python3 scripts/extract-sheng-firmware.py --delete-archive
+          python3 scripts/stage-fingerprint-firmware.py "$RUNNER_TEMP/check-ta"
       - name: Build only the 8 GiB image with the existing Data seed
         working-directory: device
         env:
