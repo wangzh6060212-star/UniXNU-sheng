@@ -1,0 +1,125 @@
+workflows:
+  sheng-g3p2:
+    name: Sheng 8GB G3P2 Native Touch ID
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: '26.6'
+    scripts:
+      - name: Build and verify the 8GB trial image
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version | grep -F 'Xcode 26.6'
+          sudo -n true
+          df -h .
+          export HOMEBREW_NO_AUTO_UPDATE=1 GIT_TERMINAL_PROMPT=0
+          export RUNNER_TEMP="$(mktemp -d)"
+          mkdir -p "$CM_BUILD_DIR/g3p2-out"
+          cd "$RUNNER_TEMP"
+          ln -s "$CM_BUILD_DIR" integration
+          export OUT="UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos"
+          export SHENG_FINGERPRINT_SOURCE="$PWD/touch"
+          export UNIXNU_REQUIRE_FINGERPRINT_TA=1 UNIXNU_UNIQUE_CHIP_ID=00000001
+          curl -fsSL --retry 3 --max-time 180 https://nightly.link/UniXNU/UniXNU-sheng/actions/artifacts/18133307673.zip -o seed.zip
+          echo '084626c82b97bb16c45dedd6f1c2b36ebd6a97218c1c9b15856acd229dbd2219  seed.zip' | shasum -a 256 -c -
+          unzip -p seed.zip data.dbr > seed.dbr
+          echo '99dfe1aa7264eacebef3618a8411c724bce0bcfd61d2be57e879c12eb1f53cd9  seed.dbr' | shasum -a 256 -c -
+          checkout() {
+            local folder="$1" project="$2" sha="$3" mode="$4"
+            git init -q "$folder"
+            git -C "$folder" remote add origin "https://github.com/$project.git"
+            git -C "$folder" fetch --no-tags --depth=1 origin "$sha"
+            git -C "$folder" checkout -q --detach FETCH_HEAD
+            test "$(git -C "$folder" rev-parse HEAD)" = "$sha"
+            if [ "$mode" = recursive ]; then
+              git -C "$folder" submodule update --init --recursive --depth=1 --jobs 4
+            fi
+          }
+          checkout device UniXNU/UniXNU-sheng 01741f366a1d2a3aba9d311fa5fce5243b029e7b recursive
+          checkout UniXNU UniXNU/UniXNU 3b3c64562cd4693f2012fc3ccadbd072103c9fd4 recursive
+          checkout NativeMetal UniXNU/NativeMetal db624fa171b0a414a6fd400b20a479749941d123 none
+          checkout uefi-sheng UniXNU/uefi-sheng 39e7a6ea91b80941cdf9e1dafaad7264909c2d06 none
+          checkout official UniXNU/UniXNU-sheng 989cd27e39b52b74dad43d1f2b20541111d936ca none
+          checkout newcore UniXNU/UniXNU 8d507acef18c003e276199af3a72edecf27fa881 none
+          checkout touch UniXNU/NativeTouchID efd6177d0dc3057c9be8e8e601cdad8f61c10648 none
+
+          mkdir -p "$OUT/runtime"
+          cp seed.dbr "$OUT/runtime/data.dbr"
+          unzip -p seed.zip inputs.json > "$OUT/runtime/inputs.json"
+          export GITHUB_PATH="$RUNNER_TEMP/path" GITHUB_ENV="$RUNNER_TEMP/env"
+          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          LLVM_PREFIX=$(brew --prefix llvm)
+          LLD_PREFIX=$(brew --prefix lld)
+          BISON_PREFIX=$(brew --prefix bison)
+          # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
+          {
+            echo "$HOME/.cargo/bin"
+            echo "$BISON_PREFIX/bin"
+          } >> "$GITHUB_PATH"
+          TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
+          mkdir -p "$TOOLCHAIN_DIR"
+          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+            ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
+          done
+          ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
+          echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
+          echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
+
+          RUST_CHANNEL="stable"
+          if [ -f "NativeMetal/rust-toolchain.toml" ]; then
+            PARSED=$(python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          tc = tomllib.loads(Path('NativeMetal/rust-toolchain.toml').read_text()).get('toolchain', {})
+          print(tc.get('channel', 'stable'))
+          PY
+            )
+            [ -n "$PARSED" ] && RUST_CHANNEL="$PARSED"
+          fi
+          rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
+          rustup default "$RUST_CHANNEL"
+
+          # Fail fast, naming the tool, before building.
+          ok=1
+          for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
+                   mformat mcopy ipsw unifdef zstd; do
+            command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
+          done
+          for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+            [ -x "$TOOLCHAIN_DIR/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
+          done
+          [ "$ok" = 1 ]
+
+          export PATH="$HOME/.cargo/bin:$BISON_PREFIX/bin:$PATH"
+          export CLANG_BIN="$TOOLCHAIN_DIR/" NATIVE_METAL_DIR="$PWD/NativeMetal" UNIXNU_NATIVEMETAL_DIR="$PWD/NativeMetal"
+
+          bash integration/.ci/graphics/prepare.sh
+
+          python3 integration/.ci/g3p2/port.py
+          python3 device/scripts/build-fingerprint-app.py "$RUNNER_TEMP/touch-test"
+          codesign --verify --strict "$RUNNER_TEMP/touch-test/sheng-biometricd"
+          lipo -verify_arch arm64 "$RUNNER_TEMP/touch-test/sheng-biometricd"
+
+
+          (cd device
+          python3 scripts/download-sheng-firmware.py
+          python3 scripts/extract-sheng-firmware.py --delete-archive
+          python3 scripts/stage-fingerprint-firmware.py "$RUNNER_TEMP/check-ta"
+
+          )
+
+          (cd device
+          scripts/package.sh --os macos --page-size 16k --ram 8gb --gpu-backend native --unixnu ../UniXNU --uefi ../uefi-sheng
+          )
+
+          python3 integration/.ci/g3p2/verify.py "$OUT"
+
+
+          cp "$OUT/boot/boot-8gb.img" "$OUT/package.manifest.json" "$OUT/graphics.json" "$CM_BUILD_DIR/g3p2-out/"
+          cd "$CM_BUILD_DIR/g3p2-out"
+          shasum -a 256 boot-8gb.img > boot-8gb.sha256
+    artifacts:
+      - g3p2-out/*
