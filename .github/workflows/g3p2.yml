@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-g3p2-20261229'
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -110,7 +110,23 @@ jobs:
 
       - name: tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          wifi_dir=device/drivers/Ath12kWifi/deps
+          mkdir -p "$wifi_dir"
+          archive=wpa_supplicant-2.12.tar.gz
+          for mirror in https://w1.fi/releases https://sources.buildroot.net/wpa_supplicant https://distfiles.macports.org/wpa_supplicant https://sources.openwrt.org; do
+            if curl -fsSL --retry 2 --max-time 40 "$mirror/$archive" -o wifi.tmp && echo "08e23937e16d0155e55cab2b51f51fbe10d80a1aa91c4e15442645059b737ef6  wifi.tmp" | shasum -a 256 -c -; then
+              mv wifi.tmp "$wifi_dir/$archive"
+              break
+            fi
+          done
+          test -f "$wifi_dir/$archive"
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fLsS --retry 3 https://github.com/blacktop/ipsw/releases/download/v3.1.764/ipsw_3.1.764_macOS_arm64.tar.gz -o ipsw.tgz
+          echo 'bbb696f54d2b365bf808faafc0a7d11cfcd1243791dcb54496904b1df25e823d  ipsw.tgz' | shasum -a 256 -c -
+          tar xzf ipsw.tgz -C "$RUNNER_TEMP/bin" ipsw
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef zstd openssl@3 glslang
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
           BISON_PREFIX=$(brew --prefix bison)
@@ -163,7 +179,7 @@ jobs:
           python3 integration/.ci/g3p2/port.py
           python3 device/scripts/build-fingerprint-app.py "$RUNNER_TEMP/touch-test"
           codesign --verify --strict "$RUNNER_TEMP/touch-test/sheng-biometricd"
-          lipo -verify_arch arm64 "$RUNNER_TEMP/touch-test/sheng-biometricd"
+          lipo "$RUNNER_TEMP/touch-test/sheng-biometricd" -verify_arch arm64
       - name: Extract verified stock fingerprint firmware before assembling the runtime
         working-directory: device
         env:
