@@ -97,13 +97,18 @@ workflows:
           fi
           rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
           rustup default "$RUST_CHANNEL"
+          export PATH="$(dirname "$(rustup which rustc)"):$PATH"
           mkdir -p "$HOME/.cargo/bin"
-          for proxy in cargo rustc rustdoc rustup; do
-            if [ ! -x "$HOME/.cargo/bin/$proxy" ]; then
-              ln -s "$(command -v rustup)" "$HOME/.cargo/bin/$proxy"
+          for tool in cargo rustc rustdoc; do
+            if [ ! -x "$HOME/.cargo/bin/$tool" ]; then
+              ln -s "$(rustup which "$tool")" "$HOME/.cargo/bin/$tool"
             fi
           done
-          export PATH="$HOME/.cargo/bin:$(dirname "$(rustup which rustc)"):$PATH"
+          if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+            ln -s "$(command -v rustup)" "$HOME/.cargo/bin/rustup"
+          fi
+          "$HOME/.cargo/bin/cargo" build --release --help > /dev/null
+          "$HOME/.cargo/bin/rustc" -vV
           rustup show active-toolchain
           rustc -V
           cargo -V
