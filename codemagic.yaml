@@ -129,6 +129,14 @@ workflows:
           export PATH="$HOME/.cargo/bin:$BISON_PREFIX/bin:$PATH"
           export CLANG_BIN="$TOOLCHAIN_DIR/" NATIVE_METAL_DIR="$PWD/NativeMetal" UNIXNU_NATIVEMETAL_DIR="$PWD/NativeMetal"
 
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UniXNU/scripts/unixnu/firmware.py")
+          text = p.read_text()
+          target = """tools / 'Source/C', f'-j{ctx.jobs}'"""
+          assert text.count(target) == 1
+          p.write_text(text.replace(target, """tools / 'Source/C', '-j1'"""))
+          PY
           bash integration/.ci/graphics/prepare.sh
 
           python3 integration/.ci/g3p2/port.py
