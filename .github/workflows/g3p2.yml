@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-g3p2-20261229'
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
