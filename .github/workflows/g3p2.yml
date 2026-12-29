@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     if: github.repository == 'wangzh6060212-star/UniXNU-sheng' && github.ref == 'refs/heads/test/sheng-8gb-g3p2-20261229'
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -163,6 +163,7 @@ jobs:
           python3 integration/.ci/g3p2/port.py
           python3 device/scripts/build-fingerprint-app.py "$RUNNER_TEMP/touch-test"
           codesign --verify --strict "$RUNNER_TEMP/touch-test/sheng-biometricd"
+          lipo -verify_arch arm64 "$RUNNER_TEMP/touch-test/sheng-biometricd"
       - name: Extract verified stock fingerprint firmware before assembling the runtime
         working-directory: device
         env:
