@@ -131,7 +131,13 @@ workflows:
 
 
           (cd device
-          python3 scripts/download-sheng-firmware.py
+          for connections in 12 8 4; do
+            if python3 scripts/download-sheng-firmware.py --connections "$connections"; then
+              break
+            fi
+            if [ "$connections" = 4 ]; then exit 1; fi
+            sleep 5
+          done
           python3 scripts/extract-sheng-firmware.py --delete-archive
           python3 scripts/stage-fingerprint-firmware.py "$RUNNER_TEMP/check-ta"
 
