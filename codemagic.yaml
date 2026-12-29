@@ -106,7 +106,7 @@ workflows:
           python3 integration/.ci/g3p2/port.py
           python3 device/scripts/build-fingerprint-app.py "$RUNNER_TEMP/touch-test"
           codesign --verify --strict "$RUNNER_TEMP/touch-test/sheng-biometricd"
-          lipo -verify_arch arm64 "$RUNNER_TEMP/touch-test/sheng-biometricd"
+          lipo "$RUNNER_TEMP/touch-test/sheng-biometricd" -verify_arch arm64
 
 
           (cd device
