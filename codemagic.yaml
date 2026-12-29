@@ -22,7 +22,9 @@ workflows:
           export OUT="UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos"
           export SHENG_FINGERPRINT_SOURCE="$PWD/touch"
           export UNIXNU_REQUIRE_FINGERPRINT_TA=1 UNIXNU_UNIQUE_CHIP_ID=00000001
-          curl -fsSL --retry 3 --max-time 180 https://nightly.link/UniXNU/UniXNU-sheng/actions/artifacts/18133307673.zip -o seed.zip
+          for route in runs/52487804028/installation-seed-macos-16k artifacts/18133307673; do
+            if curl -fsSL --retry 5 --retry-all-errors --max-time 150 "https://nightly.link/UniXNU/UniXNU-sheng/actions/$route.zip" -o seed.zip && echo '084626c82b97bb16c45dedd6f1c2b36ebd6a97218c1c9b15856acd229dbd2219  seed.zip' | shasum -a 256 -c -; then break; fi
+          done
           echo '084626c82b97bb16c45dedd6f1c2b36ebd6a97218c1c9b15856acd229dbd2219  seed.zip' | shasum -a 256 -c -
           unzip -p seed.zip data.dbr > seed.dbr
           echo '99dfe1aa7264eacebef3618a8411c724bce0bcfd61d2be57e879c12eb1f53cd9  seed.dbr' | shasum -a 256 -c -
