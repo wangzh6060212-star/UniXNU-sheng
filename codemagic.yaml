@@ -45,6 +45,16 @@ workflows:
           checkout newcore UniXNU/UniXNU 8d507acef18c003e276199af3a72edecf27fa881 none
           checkout touch UniXNU/NativeTouchID efd6177d0dc3057c9be8e8e601cdad8f61c10648 none
 
+          wifi_dir=device/drivers/Ath12kWifi/deps
+          mkdir -p "$wifi_dir"
+          archive=wpa_supplicant-2.12.tar.gz
+          for mirror in https://w1.fi/releases https://sources.buildroot.net/wpa_supplicant https://distfiles.macports.org/wpa_supplicant https://sources.openwrt.org; do
+            if curl -fsSL --retry 2 --max-time 40 "$mirror/$archive" -o wifi.tmp && echo "08e23937e16d0155e55cab2b51f51fbe10d80a1aa91c4e15442645059b737ef6  wifi.tmp" | shasum -a 256 -c -; then
+              mv wifi.tmp "$wifi_dir/$archive"
+              break
+            fi
+          done
+          test -f "$wifi_dir/$archive"
           mkdir -p "$OUT/runtime"
           cp seed.dbr "$OUT/runtime/data.dbr"
           unzip -p seed.zip inputs.json > "$OUT/runtime/inputs.json"
