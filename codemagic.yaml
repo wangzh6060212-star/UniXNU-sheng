@@ -49,7 +49,12 @@ workflows:
           cp seed.dbr "$OUT/runtime/data.dbr"
           unzip -p seed.zip inputs.json > "$OUT/runtime/inputs.json"
           export GITHUB_PATH="$RUNNER_TEMP/path" GITHUB_ENV="$RUNNER_TEMP/env"
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fLsS --retry 3 https://github.com/blacktop/ipsw/releases/download/v3.1.764/ipsw_3.1.764_macOS_arm64.tar.gz -o ipsw.tgz
+          echo 'bbb696f54d2b365bf808faafc0a7d11cfcd1243791dcb54496904b1df25e823d  ipsw.tgz' | shasum -a 256 -c -
+          tar xzf ipsw.tgz -C "$RUNNER_TEMP/bin" ipsw
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef zstd openssl@3 glslang
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
           BISON_PREFIX=$(brew --prefix bison)
