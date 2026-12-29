@@ -73,6 +73,7 @@ workflows:
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
 
+          export PATH="$(brew --prefix rustup)/bin:$PATH"
           RUST_CHANNEL="stable"
           if [ -f "NativeMetal/rust-toolchain.toml" ]; then
             PARSED=$(python3 - <<'PY'
@@ -86,6 +87,16 @@ workflows:
           fi
           rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
           rustup default "$RUST_CHANNEL"
+          mkdir -p "$HOME/.cargo/bin"
+          for proxy in cargo rustc rustdoc rustup; do
+            if [ ! -x "$HOME/.cargo/bin/$proxy" ]; then
+              ln -s "$(command -v rustup)" "$HOME/.cargo/bin/$proxy"
+            fi
+          done
+          export PATH="$HOME/.cargo/bin:$(dirname "$(rustup which rustc)"):$PATH"
+          rustup show active-toolchain
+          rustc -V
+          cargo -V
 
           # Fail fast, naming the tool, before building.
           ok=1
